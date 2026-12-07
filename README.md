@@ -25,3 +25,5 @@ docker compose run --rm --build package
 ```
 
 It prints the tag and writes `URLClicker.zip` at the repository root, holding a single `URLClicker/` folder with `README.md`, `URLClicker.lua` and `URLClicker.toc`. If the Interface line is missing or is not one six-digit number, it exits non-zero with the reason and builds no zip.
+
+To publish, run the "Release" GitHub workflow from `main` (Actions > Release > Run workflow) with the release notes. It runs the tests and this script. With "Dry run" ticked (the default), it only uploads `URLClicker.zip` as a workflow artifact for checking. Unticked, it tags the commit with the tag above and creates the GitHub Release with the notes and the zip, unless that tag or Release already exists. The zip is then uploaded to CurseForge by hand.
