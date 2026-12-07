@@ -141,21 +141,17 @@ optionsPage.linkColourLabel = optionsPage:CreateFontString(nil, "ARTWORK", "Game
 optionsPage.linkColourLabel:SetPoint("TOPLEFT", optionsPage.title, "BOTTOMLEFT", 0, -24)
 optionsPage.linkColourLabel:SetText("Link Colour")
 
--- A square of the Link Colour inside a grey border, so that dark colours stay visible.
+-- A square filled with the Link Colour: a white texture tinted by its vertex colour.
 local linkColourSwatch = CreateFrame("Button", nil, optionsPage)
 linkColourSwatch:SetSize(20, 20)
 linkColourSwatch:SetPoint("LEFT", optionsPage.linkColourLabel, "RIGHT", 12, 0)
-linkColourSwatch.border = linkColourSwatch:CreateTexture(nil, "BACKGROUND")
-linkColourSwatch.border:SetAllPoints()
-linkColourSwatch.border:SetColorTexture(0.5, 0.5, 0.5)
-linkColourSwatch.colour = linkColourSwatch:CreateTexture(nil, "ARTWORK")
-linkColourSwatch.colour:SetPoint("TOPLEFT", 1, -1)
-linkColourSwatch.colour:SetPoint("BOTTOMRIGHT", -1, 1)
-linkColourSwatch.colour:SetColorTexture(1, 1, 1)
+linkColourSwatch.fill = linkColourSwatch:CreateTexture(nil, "ARTWORK")
+linkColourSwatch.fill:SetAllPoints()
+linkColourSwatch.fill:SetColorTexture(1, 1, 1)
 
 refreshOptionsPage = function()
     local colour = currentLinkColour()
-    linkColourSwatch.colour:SetVertexColor(colour.r, colour.g, colour.b)
+    linkColourSwatch.fill:SetVertexColor(colour.r, colour.g, colour.b)
 end
 
 -- Saves the Link Colour; only Links in messages that arrive afterwards use it.

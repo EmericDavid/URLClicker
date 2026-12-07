@@ -52,30 +52,42 @@ local function children(frame, objectType)
     return found
 end
 
--- The options page button labelled `text`; nil `text` finds the Link Colour
--- swatch, the page's only button without a label.
-local function optionsButton(game, text)
+-- The first options page button whose label is `text`, nil meaning no label.
+local function findOptionsButton(game, text)
     for _, button in ipairs(children(optionsPage(game), "Button")) do
         if button:GetText() == text then
             return button
         end
     end
-    error("no button labelled " .. tostring(text) .. " on the options page")
 end
 
+local function optionsButton(game, text)
+    return assert(findOptionsButton(game, text), "no button labelled " .. text .. " on the options page")
+end
+
+-- The Link Colour swatch: the page's only button without a label.
 local function linkColourSwatch(game)
-    return optionsButton(game, nil)
+    return assert(findOptionsButton(game, nil), "no Link Colour swatch on the options page")
 end
 
--- The colour a player sees on the swatch, as "rrggbb".
+-- The colour a player sees on the swatch, as "rrggbb": the tint of its only texture.
 local function swatchColour(game)
-    for _, region in ipairs({ linkColourSwatch(game):GetRegions() }) do
-        if region:GetObjectType() == "Texture" and region:GetDrawLayer() == "ARTWORK" then
-            local r, g, b = region:GetVertexColor()
-            return string.format("%02x%02x%02x",
-                math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5))
-        end
-    end
+    local fill = linkColourSwatch(game):GetRegions()
+    local r, g, b = fill:GetVertexColor()
+    return string.format("%02x%02x%02x",
+        math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5))
+end
+
+-- The colour of the Link in the next chat message holding a URL.
+local function nextLinkColour(game)
+    return wow.links(game:chat("CHAT_MSG_SAY", "https://example.com"))[1].colour
+end
+
+-- Opens the colour picker from the swatch, picks a colour and clicks Okay.
+local function chooseLinkColour(game, r, g, b)
+    linkColourSwatch(game):RunScript("OnClick", "LeftButton")
+    game:pickColour(r, g, b)
+    game:confirmColourPicker()
 end
 
 describe("Options page", function()
@@ -102,7 +114,7 @@ describe("Options page", function()
         assert.is_false(game.env.ColorPickerFrame:IsShown())
         assert.are.same({ r = 1, g = 0.5, b = 0 }, game:savedVariables().URLClickerDB.linkColour)
         assert.are.equal("ff8000", swatchColour(game))
-        assert.are.equal("ff8000", wow.links(game:chat("CHAT_MSG_SAY", "https://example.com"))[1].colour)
+        assert.are.equal("ff8000", nextLinkColour(game))
     end)
 
     it("keeps the previous Link Colour when the colour picker is cancelled", function()
@@ -115,7 +127,7 @@ describe("Options page", function()
 
         assert.are.same(saved, game:savedVariables())
         assert.are.equal("0000ff", swatchColour(game))
-        assert.are.equal("0000ff", wow.links(game:chat("CHAT_MSG_SAY", "https://example.com"))[1].colour)
+        assert.are.equal("0000ff", nextLinkColour(game))
     end)
 
     it("puts the Link Colour back to the default green with Reset to default", function()
@@ -126,19 +138,17 @@ describe("Options page", function()
         assert.are.same({ r = 0x18 / 255, g = 0xf2 / 255, b = 0x4b / 255 },
             game:savedVariables().URLClickerDB.linkColour)
         assert.are.equal("18f24b", swatchColour(game))
-        assert.are.equal("18f24b", wow.links(game:chat("CHAT_MSG_SAY", "https://example.com"))[1].colour)
+        assert.are.equal("18f24b", nextLinkColour(game))
     end)
 
     it("keeps the chosen Link Colour after a reload", function()
         local beforeReload = logIn()
-        linkColourSwatch(beforeReload):RunScript("OnClick", "LeftButton")
-        beforeReload:pickColour(1, 0.5, 0)
-        beforeReload:confirmColourPicker()
+        chooseLinkColour(beforeReload, 1, 0.5, 0)
 
         local afterReload = logIn(beforeReload:savedVariables())
 
         assert.are.equal("ff8000", swatchColour(afterReload))
-        assert.are.equal("ff8000", wow.links(afterReload:chat("CHAT_MSG_SAY", "https://example.com"))[1].colour)
+        assert.are.equal("ff8000", nextLinkColour(afterReload))
     end)
 end)
 

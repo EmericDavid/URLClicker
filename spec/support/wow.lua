@@ -6,7 +6,9 @@
 -- registered filters, click hyperlinks and advance the C_Timer clock.
 --
 -- Keep it minimal: add a global or a frame method only when the addon starts
--- calling it. Calling a missing frame method raises an error naming it.
+-- calling it, and a real WoW getter (GetText, GetVertexColor...) only when a
+-- test needs it to see what a player sees. Calling a missing frame method raises
+-- an error naming it.
 
 local wow = {}
 
@@ -67,7 +69,6 @@ local function strictIndex(methods, objectType)
 end
 
 local Region = {
-    GetObjectType = function(self) return self.objectType end,
     SetSize = noop,
     SetPoint = noop,
     SetAllPoints = noop,
@@ -79,14 +80,13 @@ local FontString = setmetatable({
 }, { __index = Region })
 
 local Texture = setmetatable({
-    GetDrawLayer = function(self) return self.layer end,
     SetColorTexture = noop,
     SetVertexColor = function(self, r, g, b) self.vertexColour = { r, g, b } end,
     GetVertexColor = function(self) return unpack(self.vertexColour or { 1, 1, 1 }) end,
 }, { __index = Region })
 
-local function createRegion(frame, objectType, methods, layer)
-    local region = setmetatable({ parent = frame, objectType = objectType, layer = layer },
+local function createRegion(frame, objectType, methods)
+    local region = setmetatable({ parent = frame },
         { __index = strictIndex(methods, objectType) })
     table.insert(frame.regions, region)
     return region
@@ -140,11 +140,11 @@ local Frame = setmetatable({
     RegisterEvent = function(self, event) self.client.eventFrames[self][event] = true end,
     UnregisterEvent = function(self, event) self.client.eventFrames[self][event] = nil end,
 
-    CreateFontString = function(self, _, layer)
-        return createRegion(self, "FontString", FontString, layer)
+    CreateFontString = function(self)
+        return createRegion(self, "FontString", FontString)
     end,
-    CreateTexture = function(self, _, layer)
-        return createRegion(self, "Texture", Texture, layer)
+    CreateTexture = function(self)
+        return createRegion(self, "Texture", Texture)
     end,
 }, { __index = Region })
 
@@ -172,7 +172,7 @@ local Button = setmetatable({
 local ColorPicker = setmetatable({
     SetupColorPickerAndShow = function(self, info)
         self.info = info
-        self.previousValues = { r = info.r, g = info.g, b = info.b, a = info.opacity }
+        self.previousValues = { r = info.r, g = info.g, b = info.b }
         self.colour = { info.r, info.g, info.b }
         self:Show()
     end,
@@ -370,19 +370,23 @@ function Client:addOnSettingsPage(name)
     end
 end
 
+local function openColourPicker(client)
+    local picker = client.env.ColorPickerFrame
+    assert(picker:IsShown(), "WoW stub: the colour picker is not open")
+    return picker
+end
+
 --- Selects a colour in the open colour picker. Like the real one, the picker
 --- calls swatchFunc on every change, before the player confirms or cancels.
 function Client:pickColour(r, g, b)
-    local picker = self.env.ColorPickerFrame
-    assert(picker:IsShown(), "WoW stub: the colour picker is not open")
+    local picker = openColourPicker(self)
     picker.colour = { r, g, b }
     picker.info.swatchFunc()
 end
 
 --- Clicks Okay in the colour picker: swatchFunc runs once more, then it closes.
 function Client:confirmColourPicker()
-    local picker = self.env.ColorPickerFrame
-    assert(picker:IsShown(), "WoW stub: the colour picker is not open")
+    local picker = openColourPicker(self)
     picker.info.swatchFunc()
     picker:Hide()
 end
@@ -390,11 +394,8 @@ end
 --- Clicks Cancel in the colour picker (also what Escape or a click outside
 --- does): cancelFunc gets the colour the picker opened with, then it closes.
 function Client:cancelColourPicker()
-    local picker = self.env.ColorPickerFrame
-    assert(picker:IsShown(), "WoW stub: the colour picker is not open")
-    if picker.info.cancelFunc then
-        picker.info.cancelFunc(picker.previousValues)
-    end
+    local picker = openColourPicker(self)
+    picker.info.cancelFunc(picker.previousValues)
     picker:Hide()
 end
 
