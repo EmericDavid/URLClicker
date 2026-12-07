@@ -17,6 +17,24 @@ local function copyDefault(value)
     return copy
 end
 
+local function isColour(value)
+    return type(value) == "table"
+        and type(value.r) == "number" and type(value.g) == "number" and type(value.b) == "number"
+end
+
+-- The Link Colour as { r, g, b }. An unreadable saved value falls back to the
+-- default rather than breaking every chat message.
+local function currentLinkColour()
+    local colour = URLClickerDB and URLClickerDB.linkColour
+    if not isColour(colour) then
+        colour = DEFAULTS.linkColour
+    end
+    return colour
+end
+
+-- Shows the saved settings on the options page; defined with the page below.
+local refreshOptionsPage
+
 local settingsFrame = CreateFrame("Frame")
 settingsFrame:RegisterEvent("ADDON_LOADED")
 settingsFrame:SetScript("OnEvent", function(self, event, loadedAddon)
@@ -31,6 +49,7 @@ settingsFrame:SetScript("OnEvent", function(self, event, loadedAddon)
             URLClickerDB[key] = copyDefault(value)
         end
     end
+    refreshOptionsPage()
     self:UnregisterEvent("ADDON_LOADED")
 end)
 
@@ -58,18 +77,9 @@ local PATTERNS = {
     "%f[%S]([0-2]?%d?%d%.[0-2]?%d?%d%.[0-2]?%d?%d%.[0-2]?%d?%d:[0-6]?%d?%d?%d?%d/%S+)",
 }
 
-local function isColour(value)
-    return type(value) == "table"
-        and type(value.r) == "number" and type(value.g) == "number" and type(value.b) == "number"
-end
-
--- The Link Colour as the "rrggbb" part of a chat colour code. An unreadable
--- saved value falls back to the default rather than breaking every chat message.
+-- The Link Colour as the "rrggbb" part of a chat colour code.
 local function linkColourCode()
-    local colour = URLClickerDB and URLClickerDB.linkColour
-    if not isColour(colour) then
-        colour = DEFAULTS.linkColour
-    end
+    local colour = currentLinkColour()
     return string.format("%02x%02x%02x",
         math.floor(colour.r * 255 + 0.5),
         math.floor(colour.g * 255 + 0.5),
@@ -119,6 +129,70 @@ URLClickerBox.editBox:SetPoint("CENTER", 0, 0)
 URLClickerBox.editBox:SetAutoFocus(true)
 URLClickerBox.editBox:SetFontObject(GameFontHighlight)
 URLClickerBox.editBox:SetScript("OnEscapePressed", function() URLClickerBox:Hide() end)
+
+-- The "URL Clicker" page under Esc > Options > AddOns.
+local optionsPage = CreateFrame("Frame")
+
+optionsPage.title = optionsPage:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+optionsPage.title:SetPoint("TOPLEFT", 16, -16)
+optionsPage.title:SetText("URL Clicker")
+
+optionsPage.linkColourLabel = optionsPage:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+optionsPage.linkColourLabel:SetPoint("TOPLEFT", optionsPage.title, "BOTTOMLEFT", 0, -24)
+optionsPage.linkColourLabel:SetText("Link Colour")
+
+-- A square of the Link Colour inside a grey border, so that dark colours stay visible.
+local linkColourSwatch = CreateFrame("Button", nil, optionsPage)
+linkColourSwatch:SetSize(20, 20)
+linkColourSwatch:SetPoint("LEFT", optionsPage.linkColourLabel, "RIGHT", 12, 0)
+linkColourSwatch.border = linkColourSwatch:CreateTexture(nil, "BACKGROUND")
+linkColourSwatch.border:SetAllPoints()
+linkColourSwatch.border:SetColorTexture(0.5, 0.5, 0.5)
+linkColourSwatch.colour = linkColourSwatch:CreateTexture(nil, "ARTWORK")
+linkColourSwatch.colour:SetPoint("TOPLEFT", 1, -1)
+linkColourSwatch.colour:SetPoint("BOTTOMRIGHT", -1, 1)
+linkColourSwatch.colour:SetColorTexture(1, 1, 1)
+
+refreshOptionsPage = function()
+    local colour = currentLinkColour()
+    linkColourSwatch.colour:SetVertexColor(colour.r, colour.g, colour.b)
+end
+
+-- Saves the Link Colour; only Links in messages that arrive afterwards use it.
+local function setLinkColour(r, g, b)
+    URLClickerDB.linkColour = { r = r, g = g, b = b }
+    refreshOptionsPage()
+end
+
+-- The picker saves each colour the player tries, so that the swatch follows it.
+-- Cancelling puts back the saved value as it was when the picker opened.
+linkColourSwatch:SetScript("OnClick", function()
+    local colour = currentLinkColour()
+    local previous = URLClickerDB.linkColour
+    ColorPickerFrame:SetupColorPickerAndShow({
+        r = colour.r,
+        g = colour.g,
+        b = colour.b,
+        swatchFunc = function()
+            setLinkColour(ColorPickerFrame:GetColorRGB())
+        end,
+        cancelFunc = function()
+            URLClickerDB.linkColour = previous
+            refreshOptionsPage()
+        end,
+    })
+end)
+
+local resetLinkColourButton = CreateFrame("Button", nil, optionsPage, "UIPanelButtonTemplate")
+resetLinkColourButton:SetSize(140, 22)
+resetLinkColourButton:SetPoint("LEFT", linkColourSwatch, "RIGHT", 12, 0)
+resetLinkColourButton:SetText("Reset to default")
+resetLinkColourButton:SetScript("OnClick", function()
+    local default = DEFAULTS.linkColour
+    setLinkColour(default.r, default.g, default.b)
+end)
+
+Settings.RegisterAddOnCategory(Settings.RegisterCanvasLayoutCategory(optionsPage, "URL Clicker"))
 
 local function URLClicker_OnHyperlinkClick(self, link, text, button)
     if string.sub(link, 1, 3) == "url" then

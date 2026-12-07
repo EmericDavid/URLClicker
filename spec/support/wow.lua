@@ -67,8 +67,10 @@ local function strictIndex(methods, objectType)
 end
 
 local Region = {
+    GetObjectType = function(self) return self.objectType end,
     SetSize = noop,
     SetPoint = noop,
+    SetAllPoints = noop,
 }
 
 local FontString = setmetatable({
@@ -76,9 +78,24 @@ local FontString = setmetatable({
     GetText = function(self) return self.text end,
 }, { __index = Region })
 
+local Texture = setmetatable({
+    GetDrawLayer = function(self) return self.layer end,
+    SetColorTexture = noop,
+    SetVertexColor = function(self, r, g, b) self.vertexColour = { r, g, b } end,
+    GetVertexColor = function(self) return unpack(self.vertexColour or { 1, 1, 1 }) end,
+}, { __index = Region })
+
+local function createRegion(frame, objectType, methods, layer)
+    local region = setmetatable({ parent = frame, objectType = objectType, layer = layer },
+        { __index = strictIndex(methods, objectType) })
+    table.insert(frame.regions, region)
+    return region
+end
+
 local Frame = setmetatable({
     GetObjectType = function(self) return self.objectType end,
     GetChildren = function(self) return unpack(self.children) end,
+    GetRegions = function(self) return unpack(self.regions) end,
 
     SetBackdrop = noop,
     SetBackdropBorderColor = noop,
@@ -123,8 +140,11 @@ local Frame = setmetatable({
     RegisterEvent = function(self, event) self.client.eventFrames[self][event] = true end,
     UnregisterEvent = function(self, event) self.client.eventFrames[self][event] = nil end,
 
-    CreateFontString = function(self)
-        return setmetatable({ parent = self }, { __index = strictIndex(FontString, "FontString") })
+    CreateFontString = function(self, _, layer)
+        return createRegion(self, "FontString", FontString, layer)
+    end,
+    CreateTexture = function(self, _, layer)
+        return createRegion(self, "Texture", Texture, layer)
     end,
 }, { __index = Region })
 
@@ -143,8 +163,25 @@ local ScrollingMessageFrame = setmetatable({
     SetHyperlinksEnabled = function(self, enabled) self.hyperlinksEnabled = enabled end,
 }, { __index = Frame })
 
+local Button = setmetatable({
+    SetText = function(self, text) self.text = text end,
+    GetText = function(self) return self.text end,
+}, { __index = Frame })
+
+-- Blizzard's colour picker, as SetupColorPickerAndShow drives it since 10.2.5.
+local ColorPicker = setmetatable({
+    SetupColorPickerAndShow = function(self, info)
+        self.info = info
+        self.previousValues = { r = info.r, g = info.g, b = info.b, a = info.opacity }
+        self.colour = { info.r, info.g, info.b }
+        self:Show()
+    end,
+    GetColorRGB = function(self) return unpack(self.colour) end,
+}, { __index = Frame })
+
 local WIDGETS = {
     Frame = Frame,
+    Button = Button,
     EditBox = EditBox,
     ScrollingMessageFrame = ScrollingMessageFrame,
 }
@@ -172,6 +209,7 @@ function wow.new(options)
         saved = deepCopy(options.saved or {}),
         eventFrames = setmetatable({}, { __mode = "k" }),
         chatFilters = {},
+        addOnCategories = {},
         timers = {},
         now = 0,
     }, Client)
@@ -190,6 +228,7 @@ function Client:createFrame(objectType, name, parent, template)
         name = name,
         parent = parent,
         children = {},
+        regions = {},
         scripts = {},
         hooks = {},
         shown = not HIDDEN_TEMPLATES[template],
@@ -243,6 +282,20 @@ function Client:createEnvironment()
             env.SetItemRef(link, text, button, frame)
         end)
     end
+
+    env.ColorPickerFrame = client:createFrame("Frame", nil, env.UIParent)
+    setmetatable(env.ColorPickerFrame, { __index = strictIndex(ColorPicker, "ColorPickerFrame") })
+    env.ColorPickerFrame:Hide()
+
+    -- Blizzard's Settings API, limited to add-on pages drawn on the addon's own frame.
+    env.Settings = {
+        RegisterCanvasLayoutCategory = function(frame, name)
+            return { frame = frame, name = name }
+        end,
+        RegisterAddOnCategory = function(category)
+            table.insert(client.addOnCategories, category)
+        end,
+    }
 
     env.C_Timer = {
         After = function(seconds, callback)
@@ -305,6 +358,44 @@ end
 function Client:clickLink(link, text, button, chatFrameIndex)
     local chatFrame = self.env["ChatFrame" .. (chatFrameIndex or 1)]
     chatFrame:RunScript("OnHyperlinkClick", link, text, button or "LeftButton")
+end
+
+--- The frame of the add-on settings page registered under `name` in
+--- Esc > Options > AddOns, or nil if there is none.
+function Client:addOnSettingsPage(name)
+    for _, category in ipairs(self.addOnCategories) do
+        if category.name == name then
+            return category.frame
+        end
+    end
+end
+
+--- Selects a colour in the open colour picker. Like the real one, the picker
+--- calls swatchFunc on every change, before the player confirms or cancels.
+function Client:pickColour(r, g, b)
+    local picker = self.env.ColorPickerFrame
+    assert(picker:IsShown(), "WoW stub: the colour picker is not open")
+    picker.colour = { r, g, b }
+    picker.info.swatchFunc()
+end
+
+--- Clicks Okay in the colour picker: swatchFunc runs once more, then it closes.
+function Client:confirmColourPicker()
+    local picker = self.env.ColorPickerFrame
+    assert(picker:IsShown(), "WoW stub: the colour picker is not open")
+    picker.info.swatchFunc()
+    picker:Hide()
+end
+
+--- Clicks Cancel in the colour picker (also what Escape or a click outside
+--- does): cancelFunc gets the colour the picker opened with, then it closes.
+function Client:cancelColourPicker()
+    local picker = self.env.ColorPickerFrame
+    assert(picker:IsShown(), "WoW stub: the colour picker is not open")
+    if picker.info.cancelFunc then
+        picker.info.cancelFunc(picker.previousValues)
+    end
+    picker:Hide()
 end
 
 --- Moves the C_Timer clock forward, running every callback that falls due.
