@@ -1,14 +1,15 @@
 # Builds URLClicker.zip and publishes a GitHub Release for it, by hand only ("Run workflow").
-# The tag comes from the toc's ## Interface: line through scripts/package.sh (ADR 0001).
+# scripts/package.sh reads the Release tag from the toc's ## Interface: line (120107 -> 12.1.7),
+# so the tag always matches the interface the zip declares; a tag is never published twice.
 # A dry run stops after uploading the zip as a workflow artifact, so it can be checked
-# first (see docs/release-checklist.md). The CurseForge upload stays manual.
+# first. The CurseForge upload stays manual (see README, "Packaging a release").
 name: Release
 
 on:
   workflow_dispatch:
     inputs:
       notes:
-        description: Release notes, used as the body of the GitHub Release
+        description: Release notes for the body of the GitHub Release (type \n for a line break)
         type: string
         required: true
       dry-run:
@@ -32,7 +33,7 @@ jobs:
       # Inputs reach the shell through the environment, never pasted into the script.
       NOTES: ${{ inputs.notes }}
     steps:
-      - name: Refuse any ref but main and empty notes
+      - name: Refuse a ref other than main, or empty notes
         run: |
           if [ "$GITHUB_REF" != "refs/heads/main" ]; then
               echo "Release refused: it runs only from main, not from \`$GITHUB_REF\`." >> "$GITHUB_STEP_SUMMARY"
@@ -54,7 +55,6 @@ jobs:
           fi
 
       - name: Package the zip and read the Release tag
-        id: package
         run: |
           if ! docker compose run --rm -T package > tag.txt 2> package-errors.txt; then
               cat package-errors.txt >&2
@@ -62,20 +62,21 @@ jobs:
                   echo "Release stopped: the packaging script failed."
                   echo
                   echo '```'
-                  cat package-errors.txt
+                  # The script's own message, without Docker's progress lines when it has one.
+                  grep '^package\.sh:' package-errors.txt || cat package-errors.txt
                   echo '```'
               } >> "$GITHUB_STEP_SUMMARY"
               exit 1
           fi
           tag=$(cat tag.txt)
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
           echo "Release tag: \`$tag\` (commit \`$GITHUB_SHA\`)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the zip as a workflow artifact (dry run)
         if: inputs.dry-run
         uses: actions/upload-artifact@v4
         with:
-          name: URLClicker-${{ steps.package.outputs.tag }}
+          name: URLClicker-${{ env.TAG }}
           path: URLClicker.zip
           if-no-files-found: error
 
@@ -86,12 +87,10 @@ jobs:
 
       - name: Refuse a tag or Release that already exists
         if: ${{ !inputs.dry-run }}
-        env:
-          TAG: ${{ steps.package.outputs.tag }}
         run: |
-          status=0
-          git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null || status=$?
-          case $status in
+          ls_remote_status=0
+          git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null || ls_remote_status=$?
+          case $ls_remote_status in
               0) echo "Release refused: the tag \`$TAG\` already exists; nothing was changed." >> "$GITHUB_STEP_SUMMARY"
                  exit 1 ;;
               2) ;;
@@ -99,12 +98,12 @@ jobs:
                  exit 1 ;;
           esac
           # Drafts have no tag yet, so a Release is matched by its name as well as its tag.
-          if ! releases=$(gh release list --limit 1000 --json name,tagName \
+          if ! release_count=$(gh release list --limit 1000 --json name,tagName \
                   --jq '[.[] | select(.name == env.TAG or .tagName == env.TAG)] | length'); then
               echo "Release stopped: could not list the existing Releases." >> "$GITHUB_STEP_SUMMARY"
               exit 1
           fi
-          if [ "$releases" != "0" ]; then
+          if [ "$release_count" != "0" ]; then
               echo "Release refused: a Release named or tagged \`$TAG\` already exists; nothing was changed." >> "$GITHUB_STEP_SUMMARY"
               exit 1
           fi
@@ -112,10 +111,9 @@ jobs:
       # --target creates the tag on the commit that was tested and packaged, in the same call.
       - name: Tag the commit and publish the Release
         if: ${{ !inputs.dry-run }}
-        env:
-          TAG: ${{ steps.package.outputs.tag }}
         run: |
-          printf '%s\n' "$NOTES" > notes.md
+          # The Run workflow form has a one-line text box, so a typed \n stands for a line break.
+          printf '%s\n' "${NOTES//\\n/$'\n'}" > notes.md
           if ! gh release create "$TAG" URLClicker.zip --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md; then
               echo "Release stopped: creating the tag or Release \`$TAG\` failed (see the step log)." >> "$GITHUB_STEP_SUMMARY"
               exit 1
