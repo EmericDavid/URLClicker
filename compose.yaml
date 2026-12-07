@@ -1,0 +1,8 @@
+# `docker compose run --rm --build tests` builds the test image if needed and
+# runs the busted suite against the working tree mounted at /addon.
+services:
+  tests:
+    build: .
+    image: urlclicker-tests
+    volumes:
+      - .:/addon

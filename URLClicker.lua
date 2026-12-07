@@ -1,3 +1,39 @@
+local ADDON_NAME = ...
+
+-- Account-wide settings, saved by WoW in the URLClickerDB table.
+local DEFAULTS = {
+    closeAfterCopy = true,
+    linkColour = { r = 0x18 / 255, g = 0xf2 / 255, b = 0x4b / 255 },
+}
+
+local function copyDefault(value)
+    if type(value) ~= "table" then
+        return value
+    end
+    local copy = {}
+    for k, v in pairs(value) do
+        copy[k] = v
+    end
+    return copy
+end
+
+local settingsFrame = CreateFrame("Frame")
+settingsFrame:RegisterEvent("ADDON_LOADED")
+settingsFrame:SetScript("OnEvent", function(self, event, loadedAddon)
+    if loadedAddon ~= ADDON_NAME then
+        return
+    end
+    if type(URLClickerDB) ~= "table" then
+        URLClickerDB = {}
+    end
+    for key, value in pairs(DEFAULTS) do
+        if URLClickerDB[key] == nil then
+            URLClickerDB[key] = copyDefault(value)
+        end
+    end
+    self:UnregisterEvent("ADDON_LOADED")
+end)
+
 local PATTERNS = {
     -- X://Y most urls
     "^(%a[%w+.-]+://%S+)",
@@ -22,8 +58,17 @@ local PATTERNS = {
     "%f[%S]([0-2]?%d?%d%.[0-2]?%d?%d%.[0-2]?%d?%d%.[0-2]?%d?%d:[0-6]?%d?%d?%d?%d/%S+)",
 }
 
+-- The Link Colour as the "rrggbb" part of a chat colour code.
+local function linkColourCode()
+    local colour = URLClickerDB and URLClickerDB.linkColour or DEFAULTS.linkColour
+    return string.format("%02x%02x%02x",
+        math.floor(colour.r * 255 + 0.5),
+        math.floor(colour.g * 255 + 0.5),
+        math.floor(colour.b * 255 + 0.5))
+end
+
 local function formatURL(url)
-    url = "|cff".."18f24b".."|Hurl:"..url.."|h"..url.."|h|r "
+    url = "|cff"..linkColourCode().."|Hurl:"..url.."|h"..url.."|h|r "
     return url
 end
 

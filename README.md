@@ -5,3 +5,13 @@ Say goodbye to the hassle of manually typing URL from chat messages. With URL Cl
 This addon automatically detects and formats URLs, allowing you to quickly access external links without interrupting your gameplay.  
   
 If you have any bug, you can post a comment (with [BugSack](https://www.curseforge.com/wow/addons/bugsack) and [BugGrabber](https://www.curseforge.com/wow/addons/bug-grabber)) or add me on discord (mereci)
+
+## Running the tests
+
+The tests run with [busted](https://lunarmodules.github.io/busted/) on Lua 5.1 inside a small Docker image, so only Docker is needed. From the repository root:
+
+```
+docker compose run --rm --build tests
+```
+
+This builds the test image if needed (reusing its cache otherwise), runs the whole suite in `spec/` against the working tree and exits non-zero if any test fails. The "Tests" GitHub workflow runs the same command.

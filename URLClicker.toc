@@ -3,6 +3,7 @@
 ## Author: Mereci
 ## Notes: Makes URL clickable in chat
 ## Version: 1.1.0
+## SavedVariables: URLClickerDB
 ## IconTexture: 4038107
 ## Category-enUS: User Interface
 ## Category-deDE: Benutzerinterface

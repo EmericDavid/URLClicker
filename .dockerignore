@@ -1,0 +1,2 @@
+# The test image copies nothing: the working tree is mounted at run time.
+*
