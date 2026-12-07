@@ -221,9 +221,9 @@ end
 
 -- The Copy Box's "Close after copy" checkbox.
 local function closeAfterCopyCheckbox(game)
-    for _, child in ipairs({ game.env.URLClickerBox:GetChildren() }) do
-        if child:GetObjectType() == "CheckButton" and child.text:GetText() == "Close after copy" then
-            return child
+    for _, checkbox in ipairs(children(game.env.URLClickerBox, "CheckButton")) do
+        if checkbox.text:GetText() == "Close after copy" then
+            return checkbox
         end
     end
     error("no Close after copy checkbox on the Copy Box")
@@ -351,5 +351,30 @@ describe("Copy Box", function()
         copyBoxEditBox(game):RunScript("OnEscapePressed")
 
         assert.is_false(copyBox:IsShown())
+    end)
+
+    it("stays open when C is typed just after a Ctrl shortcut that is not a copy", function()
+        local game = logIn()
+        local copyBox = openCopyBox(game)
+        local editBox = copyBoxEditBox(game)
+
+        game:pressKey(editBox, "A", "LCTRL")
+        game:advance(0.1)
+        game:pressKey(editBox, "C")
+        game:advance(1)
+
+        assert.is_true(copyBox:IsShown())
+    end)
+
+    it("is not closed by an earlier copy once it has been closed and opened again", function()
+        local game = logIn()
+        openCopyBox(game)
+
+        game:pressKey(copyBoxEditBox(game), "C", "LCTRL")
+        copyBoxEditBox(game):RunScript("OnEscapePressed")
+        local copyBox = openCopyBox(game)
+        game:advance(1)
+
+        assert.is_true(copyBox:IsShown())
     end)
 end)

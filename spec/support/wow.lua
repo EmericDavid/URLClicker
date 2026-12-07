@@ -263,7 +263,6 @@ function Client:createFrame(objectType, name, parent, template)
     if template == "UICheckButtonTemplate" then
         -- The template's label, to the right of the box (parentKey="text").
         frame.text = frame:CreateFontString()
-        frame.text:SetPoint("LEFT", frame, "RIGHT", -2, 0)
     end
     return frame
 end

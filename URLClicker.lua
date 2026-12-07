@@ -130,42 +130,68 @@ URLClickerBox.editBox:SetAutoFocus(true)
 URLClickerBox.editBox:SetFontObject(GameFontHighlight)
 URLClickerBox.editBox:SetScript("OnEscapePressed", function() URLClickerBox:Hide() end)
 
--- Bottom-left, clear of the edit box above and of the dialog's Okay button,
+-- Bottom-left, clear of the edit box above and of the Copy Box's Okay button,
 -- which sits at the bottom centre.
-URLClickerBox.closeAfterCopy = CreateFrame("CheckButton", nil, URLClickerBox, "UICheckButtonTemplate")
-URLClickerBox.closeAfterCopy:SetSize(24, 24)
-URLClickerBox.closeAfterCopy:SetPoint("BOTTOMLEFT", 12, 12)
-URLClickerBox.closeAfterCopy.text:SetText("Close after copy")
-URLClickerBox.closeAfterCopy:SetScript("OnClick", function(self)
+URLClickerBox.closeAfterCopyCheckbox = CreateFrame("CheckButton", nil, URLClickerBox, "UICheckButtonTemplate")
+URLClickerBox.closeAfterCopyCheckbox:SetSize(24, 24)
+URLClickerBox.closeAfterCopyCheckbox:SetPoint("BOTTOMLEFT", 12, 12)
+URLClickerBox.closeAfterCopyCheckbox.text:SetText("Close after copy")
+URLClickerBox.closeAfterCopyCheckbox:SetScript("OnClick", function(self)
     URLClickerDB.closeAfterCopy = self:GetChecked()
 end)
 
 -- The checkbox shows the saved value every time the box opens.
 URLClickerBox:HookScript("OnShow", function(self)
-    self.closeAfterCopy:SetChecked(URLClickerDB.closeAfterCopy)
+    self.closeAfterCopyCheckbox:SetChecked(URLClickerDB.closeAfterCopy)
 end)
 
 -- Close After Copy: the box waits a moment before closing so that the copy
 -- the client makes on the same key press completes first.
 local CLOSE_DELAY = 0.1
 -- Players often let go of Ctrl a moment before C: a C or X released this
--- long after Ctrl or Meta still counts as a copy.
+-- long after Ctrl or Meta still counts as a copy, if it went down first.
 local MODIFIER_GRACE = 0.3
 
 local MODIFIER_KEYS = { LCTRL = true, RCTRL = true, LMETA = true, RMETA = true }
+local COPY_KEYS = { C = true, X = true }
 local modifierReleasedAt
+local copyKeyPressedAt = {}
+-- The close the last copy asked for; closing the box by any means drops it,
+-- so that it never closes a box opened again on another Link.
+local pendingClose
 
-local function isCopyModifierActive()
-    return IsControlKeyDown() or IsMetaKeyDown()
-        or (modifierReleasedAt ~= nil and GetTime() - modifierReleasedAt <= MODIFIER_GRACE)
+local function isCopy(key)
+    if IsControlKeyDown() or IsMetaKeyDown() then
+        return true
+    end
+    local pressedAt = copyKeyPressedAt[key]
+    return pressedAt ~= nil and modifierReleasedAt ~= nil
+        and modifierReleasedAt >= pressedAt
+        and GetTime() - modifierReleasedAt <= MODIFIER_GRACE
 end
+
+URLClickerBox.editBox:SetScript("OnKeyDown", function(self, key)
+    if COPY_KEYS[key] then
+        copyKeyPressedAt[key] = GetTime()
+    end
+end)
 
 URLClickerBox.editBox:SetScript("OnKeyUp", function(self, key)
     if MODIFIER_KEYS[key] then
         modifierReleasedAt = GetTime()
-    elseif URLClickerDB.closeAfterCopy and (key == "C" or key == "X") and isCopyModifierActive() then
-        C_Timer.After(CLOSE_DELAY, function() URLClickerBox:Hide() end)
+    elseif COPY_KEYS[key] and URLClickerDB.closeAfterCopy and isCopy(key) then
+        local close = {}
+        pendingClose = close
+        C_Timer.After(CLOSE_DELAY, function()
+            if pendingClose == close then
+                URLClickerBox:Hide()
+            end
+        end)
     end
+end)
+
+URLClickerBox:HookScript("OnHide", function()
+    pendingClose = nil
 end)
 
 -- The "URL Clicker" page under Esc > Options > AddOns.
