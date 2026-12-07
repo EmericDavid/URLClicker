@@ -1,8 +1,8 @@
-## Interface: 120105
+## Interface: 120107
 ## Title: |cff18f24bURL Clicker|r
 ## Author: Mereci
 ## Notes: Makes URL clickable in chat
-## Version: 1.1.0
+## Version: 1.2.0
 ## SavedVariables: URLClickerDB
 ## IconTexture: 4038107
 ## Category-enUS: User Interface

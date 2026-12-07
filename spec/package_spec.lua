@@ -114,6 +114,13 @@ describe("The packaging script", function()
         assert.are.equal("12.1.7\n", stdout)
     end)
 
+    it("prints the Release tag 12.1.7 for the repository's own toc", function()
+        local code, stdout = runPackagingScript(addonFolder(readFile("URLClicker.toc")))
+
+        assert.are.equal(0, code)
+        assert.are.equal("12.1.7\n", stdout)
+    end)
+
     it("drops leading zeros from each part of the tag", function()
         local _, zeroMinor = runPackagingScript(addonFolder(tocWith("## Interface: 120005")))
         local _, zeroPatch = runPackagingScript(addonFolder(tocWith("## Interface: 110200")))
