@@ -34,6 +34,8 @@ end
 
 -- Shows the saved settings on the options page; defined with the page below.
 local refreshOptionsPage
+-- Saves Close After Copy; defined below, once both of its checkboxes exist.
+local setCloseAfterCopy
 
 local settingsFrame = CreateFrame("Frame")
 settingsFrame:RegisterEvent("ADDON_LOADED")
@@ -137,8 +139,7 @@ URLClickerBox.closeAfterCopyCheckbox:SetSize(24, 24)
 URLClickerBox.closeAfterCopyCheckbox:SetPoint("BOTTOMLEFT", 12, 12)
 URLClickerBox.closeAfterCopyCheckbox.text:SetText("Close after copy")
 URLClickerBox.closeAfterCopyCheckbox:SetScript("OnClick", function(self)
-    URLClickerDB.closeAfterCopy = self:GetChecked()
-    refreshOptionsPage()
+    setCloseAfterCopy(self:GetChecked())
 end)
 
 -- The checkbox shows the saved value every time the box opens.
@@ -259,11 +260,17 @@ optionsPage.closeAfterCopyCheckbox = CreateFrame("CheckButton", nil, optionsPage
 optionsPage.closeAfterCopyCheckbox:SetSize(24, 24)
 optionsPage.closeAfterCopyCheckbox:SetPoint("TOPLEFT", optionsPage.linkColourLabel, "BOTTOMLEFT", -4, -16)
 optionsPage.closeAfterCopyCheckbox.text:SetText("Close after copy")
--- The Copy Box shows the same saved value, even while it is open.
 optionsPage.closeAfterCopyCheckbox:SetScript("OnClick", function(self)
-    URLClickerDB.closeAfterCopy = self:GetChecked()
-    URLClickerBox.closeAfterCopyCheckbox:SetChecked(URLClickerDB.closeAfterCopy)
+    setCloseAfterCopy(self:GetChecked())
 end)
+
+-- Both checkboxes show the one saved value: a change on either updates the
+-- other at once, even while the Copy Box is open.
+setCloseAfterCopy = function(checked)
+    URLClickerDB.closeAfterCopy = checked
+    URLClickerBox.closeAfterCopyCheckbox:SetChecked(checked)
+    optionsPage.closeAfterCopyCheckbox:SetChecked(checked)
+end
 
 Settings.RegisterAddOnCategory(Settings.RegisterCanvasLayoutCategory(optionsPage, "URL Clicker"))
 
