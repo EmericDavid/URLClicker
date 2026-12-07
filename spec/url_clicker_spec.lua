@@ -18,6 +18,9 @@ describe("Links", function()
 
         local message = game:chat("CHAT_MSG_SAY", "guide at https://example.com/guide?id=1 tonight")
 
+        -- The filter has always added a space after each Link, hence the double space.
+        assert.are.equal("guide at |cff18f24b|Hurl:https://example.com/guide?id=1"
+            .. "|hhttps://example.com/guide?id=1|h|r  tonight", message)
         assert.are.same({
             { colour = "18f24b", link = "url:https://example.com/guide?id=1", text = "https://example.com/guide?id=1" },
         }, wow.links(message))
@@ -71,6 +74,16 @@ describe("Saved settings", function()
         assert.are.same({
             URLClickerDB = { closeAfterCopy = false, linkColour = DEFAULTS.linkColour },
         }, game:savedVariables())
+    end)
+
+    it("fall back to the default green for Links when the saved Link Colour is unreadable", function()
+        local saved = { URLClickerDB = { closeAfterCopy = true, linkColour = "red" } }
+        local game = logIn(saved)
+
+        local message = game:chat("CHAT_MSG_SAY", "https://example.com")
+
+        assert.are.equal("18f24b", wow.links(message)[1].colour)
+        assert.are.same(saved, game:savedVariables())
     end)
 
     it("survive a reload", function()

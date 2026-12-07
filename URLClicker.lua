@@ -58,9 +58,18 @@ local PATTERNS = {
     "%f[%S]([0-2]?%d?%d%.[0-2]?%d?%d%.[0-2]?%d?%d%.[0-2]?%d?%d:[0-6]?%d?%d?%d?%d/%S+)",
 }
 
--- The Link Colour as the "rrggbb" part of a chat colour code.
+local function isColour(value)
+    return type(value) == "table"
+        and type(value.r) == "number" and type(value.g) == "number" and type(value.b) == "number"
+end
+
+-- The Link Colour as the "rrggbb" part of a chat colour code. An unreadable
+-- saved value falls back to the default rather than breaking every chat message.
 local function linkColourCode()
-    local colour = URLClickerDB and URLClickerDB.linkColour or DEFAULTS.linkColour
+    local colour = URLClickerDB and URLClickerDB.linkColour
+    if not isColour(colour) then
+        colour = DEFAULTS.linkColour
+    end
     return string.format("%02x%02x%02x",
         math.floor(colour.r * 255 + 0.5),
         math.floor(colour.g * 255 + 0.5),

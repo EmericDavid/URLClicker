@@ -54,6 +54,18 @@ end
 
 local noop = function() end
 
+-- Method lookup for a widget: a missing method raises an error naming it.
+local function strictIndex(methods, objectType)
+    return function(_, key)
+        local method = methods[key]
+        if method == nil and type(key) == "string" and key:match("^%u") then
+            error(("WoW stub: %s has no method %s; add it to spec/support/wow.lua")
+                :format(objectType, key), 2)
+        end
+        return method
+    end
+end
+
 local Region = {
     SetSize = noop,
     SetPoint = noop,
@@ -66,8 +78,6 @@ local FontString = setmetatable({
 
 local Frame = setmetatable({
     GetObjectType = function(self) return self.objectType end,
-    GetName = function(self) return self.name end,
-    GetParent = function(self) return self.parent end,
     GetChildren = function(self) return unpack(self.children) end,
 
     SetBackdrop = noop,
@@ -96,7 +106,6 @@ local Frame = setmetatable({
         self.scripts[name] = handler
         self.hooks[name] = nil
     end,
-    GetScript = function(self, name) return self.scripts[name] end,
     HookScript = function(self, name, handler)
         self.hooks[name] = self.hooks[name] or {}
         table.insert(self.hooks[name], handler)
@@ -115,7 +124,7 @@ local Frame = setmetatable({
     UnregisterEvent = function(self, event) self.client.eventFrames[self][event] = nil end,
 
     CreateFontString = function(self)
-        return setmetatable({ parent = self }, { __index = FontString })
+        return setmetatable({ parent = self }, { __index = strictIndex(FontString, "FontString") })
     end,
 }, { __index = Region })
 
@@ -145,16 +154,6 @@ local HIDDEN_TEMPLATES = {
     DialogBoxFrame = true,
 }
 
-local function strictIndex(methods, objectType)
-    return function(_, key)
-        local method = methods[key]
-        if method == nil and type(key) == "string" and key:match("^%u") then
-            error(("WoW stub: %s has no method %s; add it to spec/support/wow.lua")
-                :format(objectType, key), 2)
-        end
-        return method
-    end
-end
 
 ---------------------------------------------------------------------------
 -- Client
@@ -324,7 +323,7 @@ function Client:advance(seconds)
     self.now = target
 end
 
---- The hyperlinks in a chat message, in order: { colour, link, text }.
+--- The Links in a chat message, in order: { colour, link, text }.
 function wow.links(message)
     local links = {}
     for colour, link, text in message:gmatch("|cff(%x%x%x%x%x%x)|H(.-)|h(.-)|h|r") do
