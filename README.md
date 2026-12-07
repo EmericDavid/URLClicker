@@ -8,16 +8,16 @@ If you have any bug, you can post a comment (with [BugSack](https://www.cursefor
 
 ## Close after copy
 
-When you click a link, the copy box opens with the URL selected. Press **Ctrl+C** (or **Ctrl+X**; **Cmd+C** and **Cmd+X** on a Mac) and the box **closes by itself** once the URL is copied, so you can paste it straight into your browser. Escape still closes the box as before.
+When you click a link in chat, the Copy Box opens with the URL selected. Press **Ctrl+C** (or **Ctrl+X**; **Cmd+C** and **Cmd+X** on a Mac) and the box **closes by itself** once the URL is copied, so you can paste it straight into your browser. Escape still closes the box as before.
 
-This is **on by default**. To keep the box open after copying, untick **Close after copy** at the bottom-left of the copy box, or in the options below. Both checkboxes always show the same setting.
+This is **on by default**. To keep the box open after copying, untick **Close after copy** at the bottom-left of the Copy Box, or in the options below. Both checkboxes always show the same setting.
 
 ## Options
 
 Open **Esc > Options > AddOns > URL Clicker**:
 
 - **Link Colour**: click the colour square to choose the colour of links with WoW's colour picker (Cancel keeps your previous colour). **Reset to default** puts back the original green. Only new chat messages use the new colour; links already in chat keep theirs.
-- **Close after copy**: the same setting as the checkbox on the copy box.
+- **Close after copy**: the same setting as the checkbox on the Copy Box.
 
 Both settings are saved for your whole account, so every character uses them.
 
