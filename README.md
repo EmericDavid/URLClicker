@@ -21,6 +21,8 @@ Open **Esc > Options > AddOns > URL Clicker**:
 
 Both settings are saved for your whole account, so every character uses them.
 
+<!-- End of the player README -->
+
 ## Running the tests
 
 The tests run with [busted](https://lunarmodules.github.io/busted/) on Lua 5.1 inside a small Docker image, so nothing else needs to be installed. [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker Engine on Linux) must be running. From the repository root, run this one command:
@@ -39,6 +41,6 @@ This builds the test image if needed (reusing its cache otherwise), runs the who
 docker compose run --rm --build package
 ```
 
-It prints the tag and writes `URLClicker.zip` at the repository root, holding a single `URLClicker/` folder with `README.md`, `URLClicker.lua` and `URLClicker.toc`. If the Interface line is missing or is not one six-digit number, it exits non-zero with the reason and builds no zip.
+It prints the tag and writes `URLClicker.zip` at the repository root, holding a single `URLClicker/` folder with `README.md`, `URLClicker.lua` and `URLClicker.toc`. The zip's `README.md` is the player part of this file only: everything up to the `<!-- End of the player README -->` line, which sits just before "Running the tests". Keep player-facing sections above that line. If the Interface line is missing or is not one six-digit number, or this file does not hold that end line exactly once, it exits non-zero with the reason and builds no zip.
 
 To publish, run the "Release" GitHub workflow from `main` (Actions > Release > Run workflow) with the release notes. It runs the tests and this script. With "Dry run" ticked (the default), it only uploads `URLClicker.zip` as a workflow artifact for checking. Unticked, it tags the commit with the tag above and creates the GitHub Release with the notes and the zip, unless that tag or Release already exists. The zip is then uploaded to CurseForge by hand.

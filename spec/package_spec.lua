@@ -4,7 +4,8 @@
 
 local SCRIPT = "scripts/package.sh"
 
--- What players get: one URLClicker/ folder with only the addon's three files.
+-- What players get: one URLClicker/ folder with only the addon's three files, README.md
+-- cut down to its player part.
 local SHIPPED_ENTRIES = {
     "URLClicker/",
     "URLClicker/README.md",
@@ -52,14 +53,24 @@ after_each(function()
     addonFolders = {}
 end)
 
+-- The line in README.md after which everything is for developers and stays out of the zip.
+local PLAYER_README_END = "<!-- End of the player README -->"
+
+-- A README.md with a player part and, past the marker, a developer part.
+local function readme(playerPart, developerPart)
+    return playerPart .. "\n" .. PLAYER_README_END .. "\n\n" .. developerPart
+end
+
+local DEVELOPER_PART = "## Running the tests\n\n```\ndocker compose run --rm --build tests\n```\n"
+
 -- A throwaway addon folder: the three shipped files plus whatever `extras` holds
--- (path -> contents), with `toc` as URLClicker.toc.
+-- (path -> contents, which may replace README.md), with `toc` as URLClicker.toc.
 local function addonFolder(toc, extras)
     local dir = shell("mktemp -d"):gsub("%s+$", "")
     table.insert(addonFolders, dir)
     writeFile(dir .. "/URLClicker.toc", toc)
     writeFile(dir .. "/URLClicker.lua", "-- addon code\n")
-    writeFile(dir .. "/README.md", "# URL Clicker\n")
+    writeFile(dir .. "/README.md", readme("# URL Clicker\n", DEVELOPER_PART))
     for path, contents in pairs(extras or {}) do
         shell("mkdir -p " .. quote(dir .. "/" .. (path:match("^(.*)/") or ".")))
         writeFile(dir .. "/" .. path, contents)
@@ -164,6 +175,69 @@ describe("The packaging script", function()
         assert.are.equal("-- addon code\n", zipFile(zipIn(dir), "URLClicker/URLClicker.lua"))
         assert.are.equal("# URL Clicker\n", zipFile(zipIn(dir), "URLClicker/README.md"))
     end)
+
+    it("ships only the player part of README.md, cut before the marker and its blank lines", function()
+        local playerPart = "# URL Clicker\n\nClick a URL in chat.\n\n## Options\n\n- **Link Colour**\n"
+        local dir = addonFolder(tocWith("## Interface: 120107"), { ["README.md"] = readme(playerPart, DEVELOPER_PART) })
+
+        local code = runPackagingScript(dir)
+
+        assert.are.equal(0, code)
+        assert.are.equal(playerPart, zipFile(zipIn(dir), "URLClicker/README.md"))
+    end)
+
+    it("drops whitespace-only lines just before the marker but keeps those inside the player part", function()
+        local dir = addonFolder(tocWith("## Interface: 120107"), {
+            ["README.md"] = readme("# URL Clicker\n  \nClick a URL.\n \t\n", DEVELOPER_PART),
+        })
+
+        runPackagingScript(dir)
+
+        assert.are.equal("# URL Clicker\n  \nClick a URL.\n", zipFile(zipIn(dir), "URLClicker/README.md"))
+    end)
+
+    it("keeps Windows line endings in the player part of README.md", function()
+        local readmeText = readme("# URL Clicker\n\nClick a URL.\n", DEVELOPER_PART):gsub("\n", "\r\n")
+        local dir = addonFolder(tocWith("## Interface: 120107"), { ["README.md"] = readmeText })
+
+        local code = runPackagingScript(dir)
+
+        assert.are.equal(0, code)
+        assert.are.equal("# URL Clicker\r\n\r\nClick a URL.\r\n", zipFile(zipIn(dir), "URLClicker/README.md"))
+    end)
+
+    it("ships the repository's own README without its Docker instructions", function()
+        local dir = addonFolder(tocWith("## Interface: 120107"), { ["README.md"] = readFile("README.md") })
+
+        local code = runPackagingScript(dir)
+
+        assert.are.equal(0, code)
+        local shipped = zipFile(zipIn(dir), "URLClicker/README.md")
+        assert.truthy(shipped:find("## Options", 1, true))
+        assert.falsy(shipped:lower():find("docker", 1, true))
+        assert.falsy(shipped:find(PLAYER_README_END, 1, true))
+    end)
+
+    local badReadmes = {
+        ["no end marker"] = { readme = "# URL Clicker\n\n" .. DEVELOPER_PART, says = "no line reading exactly '" .. PLAYER_README_END },
+        ["two end markers"] = {
+            readme = readme(readme("# URL Clicker\n", "## Options\n"), DEVELOPER_PART),
+            says = "more than one '" .. PLAYER_README_END,
+        },
+    }
+    for name, case in pairs(badReadmes) do
+        it("fails with a clear message and builds no zip for a README.md with " .. name, function()
+            local dir = addonFolder(tocWith("## Interface: 120107"), { ["README.md"] = case.readme })
+            leaveOldZip(dir)
+
+            local code, stdout, stderr = runPackagingScript(dir)
+
+            assert.are_not.equal(0, code)
+            assert.are.equal("", stdout)
+            assert.truthy(stderr:find(case.says, 1, true), "stderr was: " .. stderr)
+            assert.is_false(fileExists(zipIn(dir)))
+        end)
+    end
 
     it("replaces a URLClicker.zip left by an earlier run instead of adding to it", function()
         local dir = addonFolder(tocWith("## Interface: 120107"))
