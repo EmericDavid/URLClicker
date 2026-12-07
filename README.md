@@ -15,3 +15,13 @@ docker compose run --rm --build tests
 ```
 
 This builds the test image if needed (reusing its cache otherwise), runs the whole suite in `spec/` against the working tree and exits non-zero if any test fails. The "Tests" GitHub workflow runs the same command.
+
+## Packaging a release
+
+`scripts/package.sh` builds the zip uploaded to CurseForge and works out the release tag from the toc's `## Interface:` line (`120107` → `12.1.7`). To run it locally in the same Docker image, from the repository root:
+
+```
+docker compose run --rm --build package
+```
+
+It prints the tag and writes `URLClicker.zip` at the repository root, holding a single `URLClicker/` folder with `README.md`, `URLClicker.lua` and `URLClicker.toc`. If the Interface line is missing or is not one six-digit number, it exits non-zero with the reason and builds no zip.

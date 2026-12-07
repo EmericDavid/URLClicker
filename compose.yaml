@@ -6,3 +6,12 @@ services:
     image: urlclicker-tests
     volumes:
       - .:/addon
+
+  # `docker compose run --rm --build package` prints the Release tag read from the
+  # toc and writes URLClicker.zip at the repository root (see README).
+  package:
+    build: .
+    image: urlclicker-tests
+    volumes:
+      - .:/addon
+    entrypoint: ["sh", "scripts/package.sh"]
