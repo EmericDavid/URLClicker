@@ -52,6 +52,16 @@ local function children(frame, objectType)
     return found
 end
 
+-- The checkbox on `frame` labelled `text`; `where` names the frame in the failure.
+local function labelledCheckbox(frame, text, where)
+    for _, checkbox in ipairs(children(frame, "CheckButton")) do
+        if checkbox.text:GetText() == text then
+            return checkbox
+        end
+    end
+    error("no " .. text .. " checkbox on " .. where)
+end
+
 -- The first options page button whose label is `text`, nil meaning no label.
 local function findOptionsButton(game, text)
     for _, button in ipairs(children(optionsPage(game), "Button")) do
@@ -152,6 +162,74 @@ describe("Options page", function()
     end)
 end)
 
+-- The Copy Box's "Close after copy" checkbox.
+local function closeAfterCopyCheckbox(game)
+    return labelledCheckbox(game.env.URLClickerBox, "Close after copy", "the Copy Box")
+end
+
+-- The options page's "Close after copy" checkbox.
+local function optionsCloseAfterCopyCheckbox(game)
+    return labelledCheckbox(optionsPage(game), "Close after copy", "the options page")
+end
+
+-- Clicks a Link to https://example.com in chat, which opens the Copy Box.
+local function openCopyBox(game)
+    local link = wow.links(game:chat("CHAT_MSG_SAY", "https://example.com"))[1]
+    game:clickLink(link.link, link.text)
+    assert(game.env.URLClickerBox:IsShown(), "the Copy Box did not open")
+    return game.env.URLClickerBox
+end
+
+describe("Close After Copy on the options page", function()
+    it("shows a Close after copy checkbox ticked by default", function()
+        local game = logIn()
+
+        assert.is_true(optionsCloseAfterCopyCheckbox(game):GetChecked())
+    end)
+
+    it("shows the Close after copy checkbox unticked when it was saved off", function()
+        local game = logIn({ URLClickerDB = { closeAfterCopy = false } })
+
+        assert.is_false(optionsCloseAfterCopyCheckbox(game):GetChecked())
+    end)
+
+    it("turned off there, shows unticked on the Copy Box and leaves it open after Ctrl+C", function()
+        local game = logIn()
+
+        game:click(optionsCloseAfterCopyCheckbox(game))
+
+        assert.is_false(game:savedVariables().URLClickerDB.closeAfterCopy)
+        local copyBox = openCopyBox(game)
+        assert.is_false(closeAfterCopyCheckbox(game):GetChecked())
+        game:pressKey(copyBoxEditBox(game), "C", "LCTRL")
+        game:advance(1)
+        assert.is_true(copyBox:IsShown())
+    end)
+
+    it("follows a change made on the Copy Box", function()
+        local game = logIn()
+        openCopyBox(game)
+
+        game:click(closeAfterCopyCheckbox(game))
+
+        assert.is_false(optionsCloseAfterCopyCheckbox(game):GetChecked())
+        game:click(closeAfterCopyCheckbox(game))
+        assert.is_true(optionsCloseAfterCopyCheckbox(game):GetChecked())
+    end)
+
+    it("updates the checkbox of an open Copy Box at once", function()
+        local game = logIn()
+        local copyBox = openCopyBox(game)
+
+        game:click(optionsCloseAfterCopyCheckbox(game))
+
+        assert.is_true(copyBox:IsShown())
+        assert.is_false(closeAfterCopyCheckbox(game):GetChecked())
+        game:click(optionsCloseAfterCopyCheckbox(game))
+        assert.is_true(closeAfterCopyCheckbox(game):GetChecked())
+    end)
+end)
+
 describe("Saved settings", function()
     local DEFAULTS = {
         closeAfterCopy = true,
@@ -210,24 +288,6 @@ describe("Saved settings", function()
         assert.are.equal("0000ff", wow.links(afterReload:chat("CHAT_MSG_SAY", "http://a.b"))[1].colour)
     end)
 end)
-
--- Clicks a Link to https://example.com in chat, which opens the Copy Box.
-local function openCopyBox(game)
-    local link = wow.links(game:chat("CHAT_MSG_SAY", "https://example.com"))[1]
-    game:clickLink(link.link, link.text)
-    assert(game.env.URLClickerBox:IsShown(), "the Copy Box did not open")
-    return game.env.URLClickerBox
-end
-
--- The Copy Box's "Close after copy" checkbox.
-local function closeAfterCopyCheckbox(game)
-    for _, checkbox in ipairs(children(game.env.URLClickerBox, "CheckButton")) do
-        if checkbox.text:GetText() == "Close after copy" then
-            return checkbox
-        end
-    end
-    error("no Close after copy checkbox on the Copy Box")
-end
 
 -- How long the Copy Box waits after a copy before closing, so the copy completes.
 local CLOSE_DELAY = 0.1

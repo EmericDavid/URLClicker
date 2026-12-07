@@ -138,6 +138,7 @@ URLClickerBox.closeAfterCopyCheckbox:SetPoint("BOTTOMLEFT", 12, 12)
 URLClickerBox.closeAfterCopyCheckbox.text:SetText("Close after copy")
 URLClickerBox.closeAfterCopyCheckbox:SetScript("OnClick", function(self)
     URLClickerDB.closeAfterCopy = self:GetChecked()
+    refreshOptionsPage()
 end)
 
 -- The checkbox shows the saved value every time the box opens.
@@ -216,6 +217,7 @@ linkColourSwatch.fill:SetColorTexture(1, 1, 1)
 refreshOptionsPage = function()
     local colour = currentLinkColour()
     linkColourSwatch.fill:SetVertexColor(colour.r, colour.g, colour.b)
+    optionsPage.closeAfterCopyCheckbox:SetChecked(URLClickerDB.closeAfterCopy)
 end
 
 -- Saves the Link Colour; only Links in messages that arrive afterwards use it.
@@ -250,6 +252,17 @@ resetLinkColourButton:SetText("Reset to default")
 resetLinkColourButton:SetScript("OnClick", function()
     local default = DEFAULTS.linkColour
     setLinkColour(default.r, default.g, default.b)
+end)
+
+-- Below the Link Colour row, its box lined up with the labels above.
+optionsPage.closeAfterCopyCheckbox = CreateFrame("CheckButton", nil, optionsPage, "UICheckButtonTemplate")
+optionsPage.closeAfterCopyCheckbox:SetSize(24, 24)
+optionsPage.closeAfterCopyCheckbox:SetPoint("TOPLEFT", optionsPage.linkColourLabel, "BOTTOMLEFT", -4, -16)
+optionsPage.closeAfterCopyCheckbox.text:SetText("Close after copy")
+-- The Copy Box shows the same saved value, even while it is open.
+optionsPage.closeAfterCopyCheckbox:SetScript("OnClick", function(self)
+    URLClickerDB.closeAfterCopy = self:GetChecked()
+    URLClickerBox.closeAfterCopyCheckbox:SetChecked(URLClickerDB.closeAfterCopy)
 end)
 
 Settings.RegisterAddOnCategory(Settings.RegisterCanvasLayoutCategory(optionsPage, "URL Clicker"))
