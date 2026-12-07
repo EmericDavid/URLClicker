@@ -4,6 +4,14 @@
 
 local SCRIPT = "scripts/package.sh"
 
+-- What players get: one URLClicker/ folder with only the addon's three files.
+local SHIPPED_ENTRIES = {
+    "URLClicker/",
+    "URLClicker/README.md",
+    "URLClicker/URLClicker.lua",
+    "URLClicker/URLClicker.toc",
+}
+
 local function shell(command)
     local pipe = io.popen(command)
     local output = pipe:read("*a")
@@ -35,10 +43,20 @@ local function fileExists(path)
     return readFile(path) ~= nil
 end
 
+local addonFolders = {}
+
+after_each(function()
+    for _, dir in ipairs(addonFolders) do
+        shell("rm -rf " .. quote(dir))
+    end
+    addonFolders = {}
+end)
+
 -- A throwaway addon folder: the three shipped files plus whatever `extras` holds
 -- (path -> contents), with `toc` as URLClicker.toc.
 local function addonFolder(toc, extras)
     local dir = shell("mktemp -d"):gsub("%s+$", "")
+    table.insert(addonFolders, dir)
     writeFile(dir .. "/URLClicker.toc", toc)
     writeFile(dir .. "/URLClicker.lua", "-- addon code\n")
     writeFile(dir .. "/README.md", "# URL Clicker\n")
@@ -50,7 +68,7 @@ local function addonFolder(toc, extras)
 end
 
 -- Runs the script on `dir`; returns its exit code, stdout and stderr.
-local function package(dir)
+local function runPackagingScript(dir)
     local out, err = dir .. "/.stdout", dir .. "/.stderr"
     local code = shell("sh " .. SCRIPT .. " " .. quote(dir) .. " >" .. quote(out)
         .. " 2>" .. quote(err) .. "; echo $?")
@@ -58,6 +76,10 @@ local function package(dir)
     os.remove(out)
     os.remove(err)
     return tonumber(code), stdout, stderr
+end
+
+local function zipIn(dir)
+    return dir .. "/URLClicker.zip"
 end
 
 -- The zip's entry names, sorted.
@@ -74,21 +96,27 @@ local function zipFile(zip, entry)
     return shell("unzip -p " .. quote(zip) .. " " .. quote(entry))
 end
 
+-- Leaves a URLClicker.zip in `dir` as an earlier run would have, holding stale.txt.
+local function leaveOldZip(dir)
+    writeFile(dir .. "/stale.txt", "old\n")
+    shell("cd " .. quote(dir) .. " && zip -q URLClicker.zip stale.txt")
+end
+
 local function tocWith(interfaceLine)
     return interfaceLine .. "\n## Title: URL Clicker\n## Version: 1.2.0\n\nURLClicker.lua\n"
 end
 
 describe("The packaging script", function()
     it("prints the Release tag 12.1.7 for a toc declaring Interface 120107", function()
-        local code, stdout = package(addonFolder(tocWith("## Interface: 120107")))
+        local code, stdout = runPackagingScript(addonFolder(tocWith("## Interface: 120107")))
 
         assert.are.equal(0, code)
         assert.are.equal("12.1.7\n", stdout)
     end)
 
     it("drops leading zeros from each part of the tag", function()
-        local _, zeroMinor = package(addonFolder(tocWith("## Interface: 120005")))
-        local _, zeroPatch = package(addonFolder(tocWith("## Interface: 110200")))
+        local _, zeroMinor = runPackagingScript(addonFolder(tocWith("## Interface: 120005")))
+        local _, zeroPatch = runPackagingScript(addonFolder(tocWith("## Interface: 110200")))
 
         assert.are.equal("12.0.5\n", zeroMinor)
         assert.are.equal("11.2.0\n", zeroPatch)
@@ -96,7 +124,14 @@ describe("The packaging script", function()
 
     it("reads a toc saved with Windows line endings", function()
         local windowsToc = tocWith("## Interface: 120107"):gsub("\n", "\r\n")
-        local code, stdout = package(addonFolder(windowsToc))
+        local code, stdout = runPackagingScript(addonFolder(windowsToc))
+
+        assert.are.equal(0, code)
+        assert.are.equal("12.1.7\n", stdout)
+    end)
+
+    it("reads a toc saved as UTF-8 with a byte order mark", function()
+        local code, stdout = runPackagingScript(addonFolder("\239\187\191" .. tocWith("## Interface: 120107")))
 
         assert.are.equal(0, code)
         assert.are.equal("12.1.7\n", stdout)
@@ -114,33 +149,32 @@ describe("The packaging script", function()
             ["spec/url_clicker_spec.lua"] = "describe()\n",
         })
 
-        local code = package(dir)
+        local code = runPackagingScript(dir)
 
         assert.are.equal(0, code)
-        assert.are.same({
-            "URLClicker/",
-            "URLClicker/README.md",
-            "URLClicker/URLClicker.lua",
-            "URLClicker/URLClicker.toc",
-        }, zipEntries(dir .. "/URLClicker.zip"))
-        assert.are.equal(toc, zipFile(dir .. "/URLClicker.zip", "URLClicker/URLClicker.toc"))
-        assert.are.equal("-- addon code\n", zipFile(dir .. "/URLClicker.zip", "URLClicker/URLClicker.lua"))
-        assert.are.equal("# URL Clicker\n", zipFile(dir .. "/URLClicker.zip", "URLClicker/README.md"))
+        assert.are.same(SHIPPED_ENTRIES, zipEntries(zipIn(dir)))
+        assert.are.equal(toc, zipFile(zipIn(dir), "URLClicker/URLClicker.toc"))
+        assert.are.equal("-- addon code\n", zipFile(zipIn(dir), "URLClicker/URLClicker.lua"))
+        assert.are.equal("# URL Clicker\n", zipFile(zipIn(dir), "URLClicker/README.md"))
     end)
 
     it("replaces a URLClicker.zip left by an earlier run instead of adding to it", function()
         local dir = addonFolder(tocWith("## Interface: 120107"))
-        writeFile(dir .. "/stale.txt", "old\n")
-        shell("cd " .. quote(dir) .. " && zip -q URLClicker.zip stale.txt")
+        leaveOldZip(dir)
 
-        package(dir)
+        runPackagingScript(dir)
 
-        assert.are.same({
-            "URLClicker/",
-            "URLClicker/README.md",
-            "URLClicker/URLClicker.lua",
-            "URLClicker/URLClicker.toc",
-        }, zipEntries(dir .. "/URLClicker.zip"))
+        assert.are.same(SHIPPED_ENTRIES, zipEntries(zipIn(dir)))
+    end)
+
+    it("removes a URLClicker.zip left by an earlier run when the toc cannot be read", function()
+        local dir = addonFolder(tocWith("## Interface: 12.1.7"))
+        leaveOldZip(dir)
+
+        local code = runPackagingScript(dir)
+
+        assert.are_not.equal(0, code)
+        assert.is_false(fileExists(zipIn(dir)))
     end)
 
     local unreadable = {
@@ -152,18 +186,19 @@ describe("The packaging script", function()
         },
         ["a dotted version"] = { toc = tocWith("## Interface: 12.1.7"), says = "12.1.7" },
         ["a five-digit number"] = { toc = tocWith("## Interface: 30400"), says = "30400" },
+        ["a zero major version"] = { toc = tocWith("## Interface: 001200"), says = "001200" },
         ["an empty Interface line"] = { toc = tocWith("## Interface:"), says = "## Interface:" },
     }
     for name, case in pairs(unreadable) do
         it("fails with a clear message and builds no zip for a toc with " .. name, function()
             local dir = addonFolder(case.toc)
 
-            local code, stdout, stderr = package(dir)
+            local code, stdout, stderr = runPackagingScript(dir)
 
             assert.are_not.equal(0, code)
             assert.are.equal("", stdout)
             assert.truthy(stderr:find(case.says, 1, true), "stderr was: " .. stderr)
-            assert.is_false(fileExists(dir .. "/URLClicker.zip"))
+            assert.is_false(fileExists(zipIn(dir)))
         end)
     end
 end)

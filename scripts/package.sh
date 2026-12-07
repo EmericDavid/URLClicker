@@ -1,11 +1,12 @@
 #!/bin/sh
-# Packages URL Clicker for a Release (see docs/adr/0001): the only place that knows
-# the Release rules.
+# Packages URL Clicker for a Release: the only place that knows the Release rules.
+# A Release is tagged with the WoW version the toc's ## Interface: line targets, never
+# with the Addon Version, so the tag always matches the interface the zip declares.
 #
 # Usage: sh scripts/package.sh [addon-dir]
 #   addon-dir defaults to the repository root. Reads addon-dir/URLClicker.toc, prints
 #   the Release tag on stdout (Interface 120107 -> 12.1.7) and writes
-#   addon-dir/URLClicker.zip. Exits non-zero, building nothing, when the toc's
+#   addon-dir/URLClicker.zip. Exits non-zero, leaving no zip behind, when the toc's
 #   ## Interface: line cannot be read.
 # Locally, without zip installed: docker compose run --rm --build package
 
@@ -19,9 +20,14 @@ fail() {
 addon_dir=${1:-$(dirname "$0")/..}
 toc="$addon_dir/URLClicker.toc"
 
-[ -f "$toc" ] || fail "cannot read $toc"
+zip="$addon_dir/URLClicker.zip"
 
-interface_lines=$(tr -d '\r' <"$toc" | grep '^## Interface:' || true)
+[ -f "$toc" ] || fail "cannot read $toc"
+# A zip from an earlier run must not outlive a failed one and pass for its result.
+rm -f "$zip"
+
+bom=$(printf '\357\273\277')
+interface_lines=$(sed "1s/^$bom//" "$toc" | tr -d '\r' | grep '^## Interface:' || true)
 case $interface_lines in
     "") fail "$toc has no ## Interface: line" ;;
     *"
@@ -30,6 +36,7 @@ esac
 
 interface=$(printf '%s\n' "$interface_lines" | sed 's/^## Interface:[[:space:]]*//; s/[[:space:]]*$//')
 case $interface in
+    00*) fail "cannot read a Release tag from '$interface_lines' in $toc: major version 00 is not a WoW release" ;;
     [0-9][0-9][0-9][0-9][0-9][0-9]) ;;
     *) fail "cannot read a Release tag from '$interface_lines' in $toc: expected one six-digit number such as 120107" ;;
 esac
@@ -51,6 +58,6 @@ for file in README.md URLClicker.lua URLClicker.toc; do
 done
 (cd "$stage" && zip -q -X -r URLClicker.zip URLClicker)
 # Built aside then moved over, because zip adds to an existing archive instead of replacing it.
-mv -f "$stage/URLClicker.zip" "$addon_dir/URLClicker.zip"
+mv -f "$stage/URLClicker.zip" "$zip"
 
 echo "$tag"
