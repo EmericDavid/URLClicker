@@ -70,8 +70,21 @@ end
 
 local Region = {
     SetSize = noop,
-    SetPoint = noop,
     SetAllPoints = noop,
+    -- Records anchors as the client normalises them: SetPoint(point, x, y)
+    -- anchors to the same point of the parent.
+    SetPoint = function(self, point, relativeTo, relativePoint, x, y)
+        if type(relativeTo) ~= "table" then
+            relativeTo, relativePoint, x, y = self.parent, point, relativeTo, relativePoint
+        elseif type(relativePoint) ~= "string" then
+            relativePoint, x, y = point, relativePoint, x
+        end
+        self.points = self.points or {}
+        table.insert(self.points, { point, relativeTo, relativePoint, x or 0, y or 0 })
+    end,
+    GetPoint = function(self, index)
+        return unpack((self.points or {})[index or 1] or {})
+    end,
 }
 
 local FontString = setmetatable({
@@ -168,6 +181,11 @@ local Button = setmetatable({
     GetText = function(self) return self.text end,
 }, { __index = Frame })
 
+local CheckButton = setmetatable({
+    SetChecked = function(self, checked) self.checked = not not checked end,
+    GetChecked = function(self) return self.checked or false end,
+}, { __index = Button })
+
 -- Blizzard's colour picker, as SetupColorPickerAndShow drives it since 10.2.5.
 local ColorPicker = setmetatable({
     SetupColorPickerAndShow = function(self, info)
@@ -182,6 +200,7 @@ local ColorPicker = setmetatable({
 local WIDGETS = {
     Frame = Frame,
     Button = Button,
+    CheckButton = CheckButton,
     EditBox = EditBox,
     ScrollingMessageFrame = ScrollingMessageFrame,
 }
@@ -212,6 +231,7 @@ function wow.new(options)
         addOnCategories = {},
         timers = {},
         now = 0,
+        keysDown = {},
     }, Client)
     client:createEnvironment()
     return client
@@ -239,6 +259,11 @@ function Client:createFrame(objectType, name, parent, template)
     end
     if name then
         self.env[name] = frame
+    end
+    if template == "UICheckButtonTemplate" then
+        -- The template's label, to the right of the box (parentKey="text").
+        frame.text = frame:CreateFontString()
+        frame.text:SetPoint("LEFT", frame, "RIGHT", -2, 0)
     end
     return frame
 end
@@ -302,6 +327,14 @@ function Client:createEnvironment()
             table.insert(client.timers, { due = client.now + seconds, callback = callback })
         end,
     }
+    env.GetTime = function() return client.now end
+
+    env.IsControlKeyDown = function()
+        return client.keysDown.LCTRL or client.keysDown.RCTRL or false
+    end
+    env.IsMetaKeyDown = function()
+        return client.keysDown.LMETA or client.keysDown.RMETA or false
+    end
 end
 
 --- Runs the files the toc lists, restores the saved variables it declares and
@@ -397,6 +430,41 @@ function Client:cancelColourPicker()
     local picker = openColourPicker(self)
     picker.info.cancelFunc(picker.previousValues)
     picker:Hide()
+end
+
+--- Left-clicks `button` like a player. A CheckButton toggles its check
+--- before its OnClick script runs, as in the game.
+function Client:click(button)
+    if button:GetObjectType() == "CheckButton" then
+        button:SetChecked(not button:GetChecked())
+    end
+    button:RunScript("OnClick", "LeftButton", true)
+end
+
+--- Presses `key` (a WoW key name such as "LCTRL", "RMETA" or "C") while
+--- `frame` has the keyboard focus: the key is held until keyUp releases it.
+function Client:keyDown(frame, key)
+    self.keysDown[key] = true
+    frame:RunScript("OnKeyDown", key)
+end
+
+--- Releases `key` while `frame` has the keyboard focus.
+function Client:keyUp(frame, key)
+    self.keysDown[key] = nil
+    frame:RunScript("OnKeyUp", key)
+end
+
+--- Presses and releases `key` while holding `modifier`, if any, the way a
+--- player types Ctrl+C: modifier down, key down, key up, modifier up.
+function Client:pressKey(frame, key, modifier)
+    if modifier then
+        self:keyDown(frame, modifier)
+    end
+    self:keyDown(frame, key)
+    self:keyUp(frame, key)
+    if modifier then
+        self:keyUp(frame, modifier)
+    end
 end
 
 --- Moves the C_Timer clock forward, running every callback that falls due.

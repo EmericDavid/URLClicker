@@ -210,3 +210,146 @@ describe("Saved settings", function()
         assert.are.equal("0000ff", wow.links(afterReload:chat("CHAT_MSG_SAY", "http://a.b"))[1].colour)
     end)
 end)
+
+-- Clicks a Link to https://example.com in chat, which opens the Copy Box.
+local function openCopyBox(game)
+    local link = wow.links(game:chat("CHAT_MSG_SAY", "https://example.com"))[1]
+    game:clickLink(link.link, link.text)
+    assert(game.env.URLClickerBox:IsShown(), "the Copy Box did not open")
+    return game.env.URLClickerBox
+end
+
+-- The Copy Box's "Close after copy" checkbox.
+local function closeAfterCopyCheckbox(game)
+    for _, child in ipairs({ game.env.URLClickerBox:GetChildren() }) do
+        if child:GetObjectType() == "CheckButton" and child.text:GetText() == "Close after copy" then
+            return child
+        end
+    end
+    error("no Close after copy checkbox on the Copy Box")
+end
+
+-- How long the Copy Box waits after a copy before closing, so the copy completes.
+local CLOSE_DELAY = 0.1
+
+describe("Copy Box", function()
+    it("closes shortly after Ctrl+C when Close After Copy is on, not instantly", function()
+        local game = logIn()
+        local copyBox = openCopyBox(game)
+
+        game:pressKey(copyBoxEditBox(game), "C", "LCTRL")
+
+        assert.is_true(copyBox:IsShown())
+        game:advance(CLOSE_DELAY)
+        assert.is_false(copyBox:IsShown())
+    end)
+
+    for _, shortcut in ipairs({
+        { "RCTRL", "C" }, { "LCTRL", "X" }, { "RCTRL", "X" },
+        { "LMETA", "C" }, { "RMETA", "C" }, { "LMETA", "X" }, { "RMETA", "X" },
+    }) do
+        local modifier, key = shortcut[1], shortcut[2]
+        it("closes after " .. modifier .. "+" .. key .. " too", function()
+            local game = logIn()
+            local copyBox = openCopyBox(game)
+
+            game:pressKey(copyBoxEditBox(game), key, modifier)
+            game:advance(CLOSE_DELAY)
+
+            assert.is_false(copyBox:IsShown())
+        end)
+    end
+
+    it("counts a C released just after Ctrl as a copy", function()
+        local game = logIn()
+        local copyBox = openCopyBox(game)
+        local editBox = copyBoxEditBox(game)
+
+        game:keyDown(editBox, "LCTRL")
+        game:keyDown(editBox, "C")
+        game:keyUp(editBox, "LCTRL")
+        game:advance(0.1)
+        game:keyUp(editBox, "C")
+        game:advance(CLOSE_DELAY)
+
+        assert.is_false(copyBox:IsShown())
+    end)
+
+    it("does not count a C released long after Ctrl as a copy", function()
+        local game = logIn()
+        local copyBox = openCopyBox(game)
+        local editBox = copyBoxEditBox(game)
+
+        game:keyDown(editBox, "LCTRL")
+        game:keyDown(editBox, "C")
+        game:keyUp(editBox, "LCTRL")
+        game:advance(1)
+        game:keyUp(editBox, "C")
+        game:advance(CLOSE_DELAY)
+
+        assert.is_true(copyBox:IsShown())
+    end)
+
+    for _, key in ipairs({ "C", "X" }) do
+        it("stays open when " .. key .. " is pressed without Ctrl or Meta", function()
+            local game = logIn()
+            local copyBox = openCopyBox(game)
+
+            game:pressKey(copyBoxEditBox(game), key)
+            game:advance(1)
+
+            assert.is_true(copyBox:IsShown())
+        end)
+    end
+
+    it("stays open after Ctrl+C when Close After Copy is off", function()
+        local game = logIn({ URLClickerDB = { closeAfterCopy = false } })
+        local copyBox = openCopyBox(game)
+
+        game:pressKey(copyBoxEditBox(game), "C", "LCTRL")
+        game:advance(1)
+
+        assert.is_true(copyBox:IsShown())
+    end)
+
+    it("shows a ticked Close after copy checkbox at its bottom-left by default", function()
+        local game = logIn()
+        local copyBox = openCopyBox(game)
+
+        local checkbox = closeAfterCopyCheckbox(game)
+
+        assert.is_true(checkbox:GetChecked())
+        local point, relativeTo, relativePoint = checkbox:GetPoint()
+        assert.are.equal("BOTTOMLEFT", point)
+        assert.are.equal(copyBox, relativeTo)
+        assert.are.equal("BOTTOMLEFT", relativePoint)
+    end)
+
+    it("saves an unticked Close after copy, shows it unticked next time and keeps it after a reload", function()
+        local game = logIn()
+        local copyBox = openCopyBox(game)
+
+        game:click(closeAfterCopyCheckbox(game))
+
+        assert.is_false(game:savedVariables().URLClickerDB.closeAfterCopy)
+        copyBoxEditBox(game):RunScript("OnEscapePressed")
+        openCopyBox(game)
+        assert.is_false(closeAfterCopyCheckbox(game):GetChecked())
+
+        local afterReload = logIn(game:savedVariables())
+        openCopyBox(afterReload)
+        assert.is_false(closeAfterCopyCheckbox(afterReload):GetChecked())
+        afterReload:pressKey(copyBoxEditBox(afterReload), "C", "LCTRL")
+        afterReload:advance(1)
+        assert.is_true(afterReload.env.URLClickerBox:IsShown())
+    end)
+
+    it("still closes at once with Escape", function()
+        local game = logIn()
+        local copyBox = openCopyBox(game)
+
+        copyBoxEditBox(game):RunScript("OnEscapePressed")
+
+        assert.is_false(copyBox:IsShown())
+    end)
+end)

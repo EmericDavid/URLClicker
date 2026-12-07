@@ -130,6 +130,44 @@ URLClickerBox.editBox:SetAutoFocus(true)
 URLClickerBox.editBox:SetFontObject(GameFontHighlight)
 URLClickerBox.editBox:SetScript("OnEscapePressed", function() URLClickerBox:Hide() end)
 
+-- Bottom-left, clear of the edit box above and of the dialog's Okay button,
+-- which sits at the bottom centre.
+URLClickerBox.closeAfterCopy = CreateFrame("CheckButton", nil, URLClickerBox, "UICheckButtonTemplate")
+URLClickerBox.closeAfterCopy:SetSize(24, 24)
+URLClickerBox.closeAfterCopy:SetPoint("BOTTOMLEFT", 12, 12)
+URLClickerBox.closeAfterCopy.text:SetText("Close after copy")
+URLClickerBox.closeAfterCopy:SetScript("OnClick", function(self)
+    URLClickerDB.closeAfterCopy = self:GetChecked()
+end)
+
+-- The checkbox shows the saved value every time the box opens.
+URLClickerBox:HookScript("OnShow", function(self)
+    self.closeAfterCopy:SetChecked(URLClickerDB.closeAfterCopy)
+end)
+
+-- Close After Copy: the box waits a moment before closing so that the copy
+-- the client makes on the same key press completes first.
+local CLOSE_DELAY = 0.1
+-- Players often let go of Ctrl a moment before C: a C or X released this
+-- long after Ctrl or Meta still counts as a copy.
+local MODIFIER_GRACE = 0.3
+
+local MODIFIER_KEYS = { LCTRL = true, RCTRL = true, LMETA = true, RMETA = true }
+local modifierReleasedAt
+
+local function isCopyModifierActive()
+    return IsControlKeyDown() or IsMetaKeyDown()
+        or (modifierReleasedAt ~= nil and GetTime() - modifierReleasedAt <= MODIFIER_GRACE)
+end
+
+URLClickerBox.editBox:SetScript("OnKeyUp", function(self, key)
+    if MODIFIER_KEYS[key] then
+        modifierReleasedAt = GetTime()
+    elseif URLClickerDB.closeAfterCopy and (key == "C" or key == "X") and isCopyModifierActive() then
+        C_Timer.After(CLOSE_DELAY, function() URLClickerBox:Hide() end)
+    end
+end)
+
 -- The "URL Clicker" page under Esc > Options > AddOns.
 local optionsPage = CreateFrame("Frame")
 
